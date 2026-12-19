@@ -1,0 +1,29 @@
+name: nop_kit
+description: Reusable Flutter infrastructure built on flutter_nop and nop, covering data status, reactive storage, dio retry, screen adaptation, and isolate helpers.
+version: 0.1.0
+repository: https://github.com/sersr/nop_kit
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  connectivity_plus: ^7.3.2
+  dio: ^5.11.1
+  flutter_nop: ^4.0.0
+  hive_ce: ^2.25.1
+  material_ui: ^1.14.0
+  nop: ^0.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+dependency_overrides:
+  flutter_nop:
+    path: ../flutter_nop
+  nop:
+    path: ../nop
