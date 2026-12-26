@@ -1,16 +1,39 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_nop/flutter_nop.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:nop/utils.dart';
 
+/// Converts a JSON-decoded value into the typed value exposed by a storage
+/// entry and supplies its default when the key is missing.
+///
+/// Most entries hold a plain value (string, number, list, map) or a typed
+/// object. Use [StorageTransform.new] with `Object.fromJson` for objects;
+/// [StorageTransform.map] is for entries whose value is a JSON map and whose
+/// values need decoding, not for the top-level object itself.
 final class StorageTransform {
   final Function fn;
   final dynamic defaultValue;
+  final bool binary;
 
-  const new(this.fn, [this.defaultValue]);
-  const new base([this.defaultValue]) : fn = _base;
+  /// Custom decoder. For a complex object pass `Object.fromJson`:
+  ///
+  /// ```dart
+  /// StorageTransform.new(Session.fromJson)
+  /// ```
+  const new(this.fn, [this.defaultValue]) : binary = false;
+
+  /// Identity transform for primitives, lists and maps.
+  const new base([this.defaultValue]) : fn = _base, binary = false;
+
+  /// Raw binary transform for [Uint8List] values. Skips JSON encoding on save
+  /// and JSON decoding on read; Hive stores the bytes directly.
+  const new bytes([Uint8List? fallback])
+    : fn = _bytes,
+      defaultValue = fallback,
+      binary = true;
 
   static StorageTransform list<E>([List<E>? defaultValue]) {
     return .new(_list<E>, defaultValue);
@@ -19,6 +42,8 @@ final class StorageTransform {
   static List<E> Function(List list) listDy<E>(Function fn) =>
       (List list) => list.map((e) => fn(e) as E).toList();
 
+  /// Decoder for a `Map<K, E>` value. [fn] is applied to each map value;
+  /// use [StorageTransform.new] with `Object.fromJson` for a top-level object.
   static StorageTransform map<K, E>(Function fn, [Map<K, E>? defaultValue]) {
     return .new(
       (Map map) => map.map<K, E>((k, v) => MapEntry(k, fn(v))),
@@ -27,6 +52,7 @@ final class StorageTransform {
   }
 
   static dynamic _base(dynamic v) => v;
+  static Uint8List? _bytes(dynamic v) => v is Uint8List ? v : null;
   static List<E> _list<E>(List v) => v.cast();
 }
 
@@ -111,7 +137,7 @@ mixin StorageEnum<D> on Enum {
   Object keyArg(Object? arg) => this;
 
   Future<void> _saveValue(Object? arg, D? value) {
-    return target._saveData(keyArg(arg), value);
+    return target._saveData(keyArg(arg), value, _transform());
   }
 
   StorageTransform _transform() => transform;
@@ -139,17 +165,28 @@ mixin StorageMixin {
       if (data == null) {
         return null;
       }
+      if (transform.binary) {
+        return transform.fn(data) as T?;
+      }
 
       return transform.fn(jsonDecode(data));
     });
   }
 
-  Future<void> _saveData<T>(Object key, T? data) async {
+  Future<void> _saveData<T>(
+    Object key,
+    T? data, [
+    StorageTransform? transform,
+  ]) async {
     if (data == null) {
       return delete(key);
     }
 
     try {
+      if (transform?.binary ?? false) {
+        await put(key, data);
+        return;
+      }
       final jsonData = jsonEncode(data);
       await put(key, jsonData);
     } catch (e) {

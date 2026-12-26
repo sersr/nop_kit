@@ -41,22 +41,28 @@ It also provides the internal read/write helpers used by `StorageEnum`:
 - `_read<T>(key, transform)`
   - Reads the raw value from the box.
   - Returns `null` when the key is missing.
-  - Runs `jsonDecode` on the stored JSON string, then passes the decoded value
-    to `transform.fn`.
+  - For normal transforms, runs `jsonDecode` on the stored JSON string, then
+    passes the decoded value to `transform.fn`. For binary transforms
+    (`StorageTransform.bytes()`), passes the stored raw value straight to
+    `transform.fn`.
   - Exceptions are caught and logged with `Log.w`; `null` is returned.
-- `_saveData<T>(key, data)`
+- `_saveData<T>(key, data, [transform])`
   - When `data == null`, deletes the key instead of storing `null`.
-  - Otherwise calls `jsonEncode(data)` and writes the resulting string through
-    `put`.
+  - For normal transforms, calls `jsonEncode(data)` and writes the resulting
+    string through `put`. For binary transforms, writes `data` directly.
   - Exceptions are caught and logged with `Log.e`.
 
 Consequences:
 
-- Stored values are JSON strings in Hive.
-- A value type must be JSON-encodable. Maps, lists, primitives and classes with
-  a `toJson()` method work; raw `Uint8List` does not.
-- `transform.fn` receives the result of `jsonDecode`, not the raw JSON string.
-  For an object model, use `fromJson` as the transform function.
+- Normal stored values are JSON strings in Hive; binary entries store raw bytes.
+- A normal value type must be JSON-encodable. Maps, lists, primitives and
+  classes with a `toJson()` method work. A top-level complex object uses
+  `StorageTransform.new(Object.fromJson)`, while `StorageTransform.map` is for a
+  value that is itself a `Map`. Raw `Uint8List` requires
+  `StorageTransform.bytes()`.
+- For a normal transform, `transform.fn` receives the result of `jsonDecode`,
+  not the raw JSON string. For an object model, use `fromJson` as the transform
+  function.
 - The transform is only applied on read. On write, `jsonEncode` is called on the
   typed value directly, which is why the model must provide `toJson()`.
 
@@ -87,15 +93,25 @@ encryption key.
 
 ## `StorageTransform`
 
-`StorageTransform` pairs a decoder function with a fallback value:
+`StorageTransform` pairs a decoder function with a fallback value. The generic
+type `D` of a `StorageEnum` entry is usually a plain value or a typed model:
+
+- A plain value (string, number, list, map) uses `.base(...)` or `.list(...)`.
+- A complex object uses `.new(Object.fromJson)` — the stored JSON is decoded
+  into a `Map`, then `fromJson` returns the typed object. On save, `toJson()` is
+  called by `jsonEncode`.
+- `.map(fn, ...)` is for entries whose stored value **is a `Map`** and whose
+  map values need decoding; it is not for a top-level object.
 
 ```dart
 final class StorageTransform {
   final Function fn;
   final dynamic defaultValue;
+  final bool binary;
 
   const new(this.fn, [this.defaultValue]);
   const new base([this.defaultValue]) : fn = _base;
+  const new bytes([Uint8List? fallback]);
 
   static StorageTransform list<E>([List<E>? defaultValue]);
   static List<E> Function(List list) listDy<E>(Function fn);
@@ -105,11 +121,12 @@ final class StorageTransform {
 
 | Factory | Purpose |
 | --- | --- |
-| `.new(fn, [defaultValue])` | Custom decoder, for example `Model.fromJson` |
+| `.new(fn, [defaultValue])` | Custom decoder; for complex objects pass `Object.fromJson` |
 | `.base([defaultValue])` | Identity transform for primitives, lists or maps |
+| `.bytes([fallback])` | Raw binary transform for `Uint8List`; skips JSON encoding/decoding |
 | `.list<E>([defaultValue])` | Casts a decoded list to `List<E>` |
 | `.listDy<E>(fn)` | Maps each list element through `fn` |
-| `.map<K, E>(fn, [defaultValue])` | Maps every map value through `fn` |
+| `.map<K, E>(fn, [defaultValue])` | For a `Map` value: decodes every map value through `fn` |
 
 When the key does not exist or decoding fails, `StorageEnum` returns
 `transform.defaultValue`. If no default is supplied, that value is `null`.
@@ -120,8 +137,14 @@ Examples:
 // Primitive
 StorageTransform.base('');
 
-// Typed model
+// Complex object: D is Session?, stored JSON is decoded into Session
 StorageTransform.new(Session.fromJson);
+
+// Map entry whose values are typed objects: D is Map<String, Session>
+StorageTransform.map<String, Session>(Session.fromJson);
+
+// Raw bytes stored directly in Hive
+StorageTransform.bytes();
 
 // List of strings with an empty default
 StorageTransform.list<String>(<String>[]);
@@ -324,9 +347,9 @@ await userTheme.future;
 
 ## Known Limitations
 
-- **No binary values.** `_read` always calls `jsonDecode` and `_saveData` always
-  calls `jsonEncode`. Storing `Uint8List` or other non-JSON data requires a
-  raw/binary transform branch in `StorageMixin`.
+- **Binary values require `.bytes()`.** `_read` and `_saveData` use JSON for
+  normal transforms. `StorageTransform.bytes()` marks the transform as binary
+  and passes `Uint8List` directly to/from Hive without JSON or base64.
 - **Errors are swallowed.** Corrupt JSON or a failed Hive write is logged and
   treated as missing data; callers cannot observe the failure unless they check
   `Log`.
