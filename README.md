@@ -5,7 +5,7 @@ Reusable Flutter infrastructure built on [flutter_nop](https://github.com/sersr/
 ## Modules
 
 - **Data status** (`src/data_status.dart`): `DataStatus<T, R>` state union (`idle` / `loading` / `success` / `failure`), `DataStatusScope`, `DataStatusMixin` for zone-scoped loading keys, and `NotifierRefAsyncScope`.
-- **Reactive storage** (`src/storage.dart`): `StorageEnum`, `StorageMixin`, `StorageMixinHive`, `StorageMixinEnumBox`, and `StorageValue` for JSON-backed reactive values over Hive boxes.
+- **Reactive storage** (`src/storage.dart`, [guide](docs/storage.md)): `StorageEnum`, `StorageMixin`, `StorageMixinHive`, `StorageMixinEnumBox`, and `StorageValue` for JSON-backed reactive values over Hive boxes.
 - **Net retry** (`src/net.dart`): `RetryInterceptor`, `RetryNetTask`, and `NopLifecycleNet` — retries failed dio requests until connectivity recovers, tied to `flutter_nop` lifecycle and data status.
 - **Screen adapter** (`src/screen_adapter.dart`): `ScreenAdapterBinding`, `ScreenPixelRatio`, `ScreenPixelRatioSize`, and `MyFlutterBinding` for scaling device pixel ratio from a design size.
 - **Compute** (`src/compute.dart`): `isolateRun` runs a task in an isolate in release mode and directly in debug mode.
