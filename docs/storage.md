@@ -210,21 +210,21 @@ For a parameterized entry, include the argument in the key:
 
 ```dart
 enum GlobalUser<T, A> with StorageEnum<T> {
-  session<Session?, int>();
+  updateState<UpdateState?, int>();
 
   @override
   StorageMixin get target => Hives.users;
 
   @override
-  Object keyArg(Object? arg) => 'auth_$arg';
+  Object keyArg(Object? arg) => 'update_state_$arg';
 }
 ```
 
 Then:
 
 ```dart
-final session = GlobalUser.session.valArg(clientId).value;
-GlobalUser.session.setValue(nextSession, arg: clientId);
+final state = GlobalUser.updateState.valArg(clientId).value;
+GlobalUser.updateState.setValue(nextState, arg: clientId);
 ```
 
 Arguments must be stable and should not collide after string conversion. Passing
