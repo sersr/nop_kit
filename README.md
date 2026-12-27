@@ -4,7 +4,7 @@ Reusable Flutter infrastructure built on [flutter_nop](https://github.com/sersr/
 
 ## Modules
 
-- **Data status** (`src/data_status.dart`): `DataStatus<T, R>` state union (`idle` / `loading` / `success` / `failure`), `DataStatusScope`, `DataStatusMixin` for zone-scoped loading keys, and `NotifierRefAsyncScope`.
+- **State and data status** (`src/data_status.dart`, [guide](docs/state.md)): `.val` single-value nodes from `flutter_nop`, `DataStatus<T, R>` (`idle` / `loading` / `success` / `failure`), `DataStatusScope`, `DataStatusMixin` for zone-scoped loading keys, and `NotifierRefAsyncScope`.
 - **Reactive storage** (`src/storage.dart`, [guide](docs/storage.md)): `StorageEnum`, `StorageMixin`, `StorageMixinHive`, `StorageMixinEnumBox`, and `StorageValue` for JSON-backed reactive values over Hive boxes.
 - **Net retry** (`src/net.dart`): `RetryInterceptor`, `RetryNetTask`, and `NopLifecycleNet` — retries failed dio requests until connectivity recovers, tied to `flutter_nop` lifecycle and data status.
 - **Screen adapter** (`src/screen_adapter.dart`): `ScreenAdapterBinding`, `ScreenPixelRatio`, `ScreenPixelRatioSize`, and `MyFlutterBinding` for scaling device pixel ratio from a design size.
@@ -25,15 +25,24 @@ import 'package:nop_kit/nop_kit.dart';
 
 ## Usage
 
-### Data status
+### State (.val and DataStatusScope)
+
+See [docs/state.md](docs/state.md) for the full guide: when to use `.val` for a
+single value, how to read it in widgets, and how to model async
+`idle / loading / success / failure` state with `DataStatusScope`.
 
 ```dart
-final loading = DataStatusScope<Null, Null>.idle();
+// Single value
+final enabled = false.val;
+enabled.value = true;
 
-Future<void> fetch() {
-  return loading.load(() async {
-    final data = await api.load();
-    loading.success(data);
+// Async request state
+final users = DataStatusScopeDy<List<User>>.idle();
+
+Future<void> loadUsers() {
+  return users.load(() async {
+    final data = await api.loadUsers();
+    users.success(data);
   });
 }
 ```
